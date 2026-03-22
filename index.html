@@ -745,12 +745,7 @@
 </style>
 </head>
 <body>
-<!-- Silent looping audio establishes iOS AVAudioSession in ambient (mixable) mode.
-     muted + playsinline allows autoplay on iOS without user gesture.
-     JS unmutes it on first touch to keep Spotify playing in background. -->
-<audio id="silentAudio" loop playsinline muted
-  src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA="
-  style="display:none"></audio>
+<!-- audio session managed entirely in JS -->
 <div id="rotate-msg">
   <div id="rotate-icon">↺</div>
   <div id="rotate-text">ROTATE TO CRUSH IT</div>
@@ -902,50 +897,72 @@ const state = {
   crowdCheerPlayed: false,
   coachTriggers: []
 };
-// ── Audio session keepalive ────────────────────────────
-// A silent looping <audio> element started on the first user gesture keeps
-// the iOS AVAudioSession alive and in the ambient (mixable) category between
-// WODs, preventing iOS from reclassifying the session and ducking Spotify.
+// ══════════════════════════════════════════════════════════════
+// iOS AUDIO SESSION — keeping Spotify alive while WOD sounds play
+// ══════════════════════════════════════════════════════════════
+//
+// The ONLY reliable way to mix web audio with Spotify on iOS is:
+//
+//   1. navigator.audioSession.type = 'transient'  (Safari 16.4+, correct API)
+//      'transient' = short sounds that play ON TOP of other audio without
+//      stopping it. Perfect for beeps, clicks, coach clips.
+//      'ambient' also works but 'transient' is the right semantic for sounds.
+//
+//   2. A silent looping <audio> element started inside a real user gesture
+//      (non-passive touchstart or click). This keeps the iOS AVAudioSession
+//      alive between WODs so iOS never reclassifies the session.
+//
+//   3. AudioContext created AFTER the silent element is playing so it
+//      inherits the correct session category.
+//
+// NOTE: window.AudioSession is the OLD wrong object.
+//       navigator.audioSession is the CORRECT W3C API (Safari 16.4+).
+// ══════════════════════════════════════════════════════════════
+
 const _SIL_SRC = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
 let _silEl = null;
-function _ensureSilentKeepAlive(){
-  if(!_silEl) {
-    // Reuse the HTML element started muted at page load
-    _silEl = document.getElementById('silentAudio') || new Audio(_SIL_SRC);
-    _silEl.setAttribute('loop','');
+let _sessionReady = false;
+
+function _setupAudioSession(){
+  // Step 1 — Set navigator.audioSession type FIRST, before any audio plays.
+  // 'transient' = plays on top of Spotify without interrupting it.
+  // Falls back gracefully if API not available.
+  try {
+    if(navigator.audioSession){
+      navigator.audioSession.type = 'transient';
+    }
+  } catch(e){}
+
+  // Step 2 — Start silent looping <audio> to hold the AVAudioSession open.
+  // Must happen inside a real user gesture (this function is always called from one).
+  if(!_silEl){
+    _silEl = new Audio(_SIL_SRC);
+    _silEl.loop = true;
+    _silEl.volume = 0.001;
+    // playsinline prevents iOS from going fullscreen or stealing focus
     _silEl.setAttribute('playsinline','');
   }
-  // Unmute and ensure playing — this keeps AVAudioSession in ambient mode
-  _silEl.muted = false;
-  _silEl.volume = 0.001;
-  if(_silEl.paused) _silEl.play().catch(()=>{});
+  if(_silEl.paused){
+    _silEl.play().catch(()=>{});
+  }
+  _sessionReady = true;
 }
-
-// Audio session is established by _unlockAudio below (non-passive, trusted gesture).
-// Do NOT add passive listeners here — iOS ignores .play() calls inside passive handlers.
 
 // Audio
 let AudioCtx;
 function getACtx(){
   if(!AudioCtx){
-    // CRITICAL ORDER on iOS:
-    // 1. Silent looping <audio> must be playing BEFORE AudioContext is created —
-    //    this establishes AVAudioSession in the ambient (mixable) category first.
-    // 2. AudioContext is then created and inherits the ambient category.
-    // 3. AudioSession.type is set as a belt-and-braces fallback for browsers that support it.
-    _ensureSilentKeepAlive();
+    // Always ensure session is set up before creating AudioContext.
+    // If called outside a gesture, _silEl.play() may fail — that's OK,
+    // _setupAudioSession() will have already been called from the gesture handlers below.
+    if(!_sessionReady) _setupAudioSession();
     const opts = { latencyHint: 'interactive' };
-    try { opts.sampleRate = 44100; } catch(e){}
     AudioCtx = new(window.AudioContext||window.webkitAudioContext)(opts);
-    if(window.AudioSession && AudioSession.type !== undefined){
-      try { AudioSession.type = 'ambient'; } catch(e){}
-    }
   }
   return AudioCtx;
 }
 function beep(freq=880, dur=0.12, type='square', vol=0.3){
   try{
-    _ensureSilentKeepAlive(); // ensure keepalive is running before any audio fires
     const ctx = getACtx();
     const osc  = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -1005,7 +1022,6 @@ function beepCD(n){   n>0?beep(660,0.1,'sine',0.5):(beep(880,0.15,'sine',0.6),se
 // ── Button click sounds ────────────────────────────────
 function clickSound(heavy=false){
   try {
-    _ensureSilentKeepAlive(); // ensure keepalive is running before any audio fires
     const ctx = getACtx();
     const now = ctx.currentTime;
     // Noise burst for the "mechanical" texture
@@ -1119,8 +1135,9 @@ function toggleStartPause(){
   else resumeTimer();
 }
 function startTimer(){
-  // Resume AudioContext inside the user gesture — keeps iOS audio session
-  // in ambient mode so Spotify isn't interrupted on subsequent WODs
+  // Re-assert session type + resume on every START tap (user gesture).
+  // This is the most important call — it runs right before each WOD.
+  _setupAudioSession();
   if(AudioCtx) AudioCtx.resume().catch(()=>{});
   syncSettings();
   runCountdown(5,beginWorkout);
@@ -1409,8 +1426,8 @@ function showFinishScreen(){
   startFireworks();
 }
 function closeFinishScreen(){
-  // Grab the user gesture from the RESET tap to re-affirm ambient audio session
-  // — prevents iOS from reclassifying the session and killing Spotify on next WOD
+  // Re-assert session on RESET tap (user gesture) before next WOD starts.
+  _setupAudioSession();
   if(AudioCtx) AudioCtx.resume().catch(()=>{});
   document.getElementById('finish-overlay').classList.remove('show');
   document.body.classList.remove('finish-open');
@@ -1741,11 +1758,11 @@ let _audioUnlocked = false;
 function _unlockAudio(){
   if(_audioUnlocked) return;
   _audioUnlocked = true;
-  // Start the silent keepalive FIRST — this must happen before getACtx()
-  // so the iOS AVAudioSession is in ambient mode before AudioContext is created.
-  _ensureSilentKeepAlive();
+  // Set navigator.audioSession + start silent keepalive BEFORE AudioContext.
+  // This is called from a real user gesture so iOS will honour .play().
+  _setupAudioSession();
   getACtx().resume().catch(() => {});
-  // Pre-load all clips into the pool so they are ready when needed
+  // Pre-load all clips so they are ready when needed
   [...COACH_CLIPS, CROWD_SRC, FINAL_ROUND_CLIP].forEach(src => preloadBuffer(src));
 }
 // ── Fireworks ──────────────────────────────────────────────
