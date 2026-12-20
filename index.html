@@ -334,7 +334,7 @@
   }
   #btn-start:active { background: #ff5000; }
   #btn-start.paused { background: var(--green); color: #000; box-shadow: 0 4px 22px rgba(0,255,135,0.3); }
-  #btn-reset {
+  #btn-continue {
     background: transparent;
     color: #666;
     font-size: 1.1rem;
@@ -342,7 +342,7 @@
     border-radius: 50px;
     border: 1.5px solid #282828;
   }
-  #btn-reset:active { color: var(--accent2); border-color: var(--accent2); }
+  #btn-continue:active { color: var(--accent2); border-color: var(--accent2); }
   #settings-panel {
     background: var(--surface);
     border-left: 1px solid var(--border);
@@ -433,7 +433,7 @@
   #app.focus #phase-display { font-size: 1rem; }
   #app.focus #controls      { gap: 16px; }
   #app.focus #btn-start     { font-size: 2rem; padding: 14px 46px; }
-  #app.focus #btn-reset     { font-size: 1.5rem; padding: 13px 28px; }
+  #app.focus #btn-continue     { font-size: 1.5rem; padding: 13px 28px; }
   #app.focus #progress-wrap  { height: 40px; }
   #app.focus #progress-track { height: 26px; }
   #focus-hint {
@@ -507,6 +507,7 @@
     font-size: 1.4rem; padding: 12px 34px; min-width: 150px; white-space: nowrap;
   }
   #app.is-paused #controls #btn-finish { border-color: var(--accent); }
+  #app.is-paused #controls #btn-continue { border-color: var(--green); color: var(--green); }
   /* Paused: RESET and FINISH sit in the middle of the screen, over the dimmed clock */
   #app.is-paused #controls {
     position: absolute; left: 50%; top: 50%;
@@ -735,7 +736,7 @@
       font-size: 1.05rem; padding: 8px 22px; min-width: 95px;
       box-shadow: 0 4px 28px rgba(255,60,0,0.6), 0 0 40px rgba(255,60,0,0.25);
     }
-    #btn-reset { font-size: 0.9rem; padding: 7px 14px; }
+    #btn-continue { font-size: 0.9rem; padding: 7px 14px; }
     /* Left panel — bigger tap targets */
     .panel-label { padding: 6px 10px 5px; font-size: 0.5rem; }
     .mode-btn { padding: 10px 10px; font-size: 0.95rem; min-height: 40px; }
@@ -753,7 +754,7 @@
       font-size: 1.4rem; padding: 10px 32px;
       box-shadow: 0 4px 32px rgba(255,60,0,0.7), 0 0 50px rgba(255,60,0,0.3);
     }
-    #app.focus #btn-reset { font-size: 1.1rem; padding: 9px 18px; }
+    #app.focus #btn-continue { font-size: 1.1rem; padding: 9px 18px; }
     #app.focus #progress-wrap { height: 32px; }
     #app.focus #progress-track { height: 20px; }
     #app.focus #focus-hint { font-size: 0.58rem; color: rgba(255,255,255,0.22); letter-spacing: 0.15em; }
@@ -798,7 +799,7 @@
       </div>
     </div>
     <div id="controls">
-      <button class="ctrl-btn" id="btn-reset" onclick="resetTimer()" style="display:none">↺ RESET</button>
+      <button class="ctrl-btn" id="btn-continue" onclick="resumeTimer()" style="display:none">▶ CONTINUE</button>
       <button class="ctrl-btn" id="btn-start" onclick="toggleStartPause()">START</button>
       <button class="ctrl-btn" id="btn-finish" onclick="finishWorkout('DONE')">■ FINISH</button>
     </div>
@@ -1071,7 +1072,7 @@ function clickSound(heavy=false){
 // Attach click sounds to all buttons
 function initClickSounds(){
   // Heavy click for main action buttons
-  ['btn-start','btn-reset','picker-confirm','picker-cancel'].forEach(id => {
+  ['btn-start','btn-continue','picker-confirm','picker-cancel'].forEach(id => {
     const el = document.getElementById(id);
     if(el) el.addEventListener('pointerdown', () => clickSound(true));
   });
@@ -1451,6 +1452,7 @@ function showFinishScreen(){
   startFireworks();
 }
 function closeFinishScreen(){
+  if(!document.getElementById('finish-overlay').classList.contains('show')) return; // already closed by the finger-lift
   // Re-assert session on RESET tap (user gesture) before next WOD starts.
   _setupAudioSession();
   if(AudioCtx) AudioCtx.resume().catch(()=>{});
@@ -1552,9 +1554,9 @@ function updateDisplay(){
 function updateBtn(){
   const btnStart = document.getElementById('btn-start');
   const btnFinish = document.getElementById('btn-finish');
-  // RESET and FINISH only appear while paused: tap the clock to pause, then choose.
+  // CONTINUE and FINISH only appear while paused: tap the clock to pause, then choose.
   // Nothing at the screen edge to miss, and no stray tap can end a running workout.
-  document.getElementById('btn-reset').style.display = state.paused ? '' : 'none';
+  document.getElementById('btn-continue').style.display = state.paused ? '' : 'none';
   btnFinish.style.display = state.paused ? 'flex' : 'none';
   if(state.running || state.paused){
     btnStart.style.display = 'none';
@@ -1566,8 +1568,9 @@ function updateBtn(){
   // Update focus hint
   const hint = document.getElementById('focus-hint');
   if(hint){
-    if(state.mode==='amrap') hint.textContent = state.running ? 'TAP · DOUBLE TAP TO PAUSE' : 'DOUBLE TAP TO RESUME';
-    else hint.textContent = state.running ? 'TAP TO PAUSE' : 'TAP TO RESUME';
+    if(state.paused) hint.textContent = 'PRESS CONTINUE TO RESUME';
+    else if(state.mode==='amrap') hint.textContent = 'TAP · DOUBLE TAP TO PAUSE';
+    else hint.textContent = 'TAP TO PAUSE';
   }
 }
 // ── Coach Audio ────────────────────────────────────────
@@ -1741,6 +1744,8 @@ function bindPickerEvents() {
   }
 }
 
+// iPhone home-screen apps can withhold the "click" while the fireworks animate, so RESET acts on finger lift too.
+document.getElementById('finish-close').addEventListener('pointerup', closeFinishScreen);
 document.getElementById('picker-cancel').addEventListener('click', () => {
   document.getElementById('picker-overlay').classList.remove('show');
 });
@@ -1847,8 +1852,10 @@ function startFireworks(){
   setTimeout(()=>spawnBurst(canvas.width*0.2, canvas.height*0.55), 900);
   setTimeout(()=>spawnBurst(canvas.width*0.8, canvas.height*0.4),  1200);
   // Random ongoing bursts
+  const fwStartedAt = Date.now();
   const burstInterval = setInterval(()=>{
-    if(!document.getElementById('finish-overlay').classList.contains('show')){ clearInterval(burstInterval); return; }
+    // Stop new bursts after ~5 s so the screen goes still (battery, and iPhone taps register reliably).
+    if(!document.getElementById('finish-overlay').classList.contains('show') || Date.now()-fwStartedAt > 5000){ clearInterval(burstInterval); return; }
     spawnBurst(canvas.width*(0.1+Math.random()*0.8), canvas.height*(0.1+Math.random()*0.6));
   }, 900);
   function loop(){
@@ -1865,6 +1872,7 @@ function startFireworks(){
       ctx.fill();
     }
     ctx.globalAlpha=1;
+    if(!particles.length && Date.now()-fwStartedAt > 5500){ _fwAnim=null; return; } // all sparks gone: stop drawing
     _fwAnim=requestAnimationFrame(loop);
   }
   loop();
