@@ -495,6 +495,24 @@
   @media (max-height: 500px) {
     #btn-finish { font-size: 1rem; padding: 10px 32px; min-width: 160px; }
   }
+  /* Paused: big orange PAUSED label and dimmed digits */
+  #app.is-paused #phase-display {
+    font-size: 1.6rem !important; height: auto !important;
+    color: var(--accent); letter-spacing: 0.35em; margin-bottom: 4px;
+  }
+  #app.is-paused #main-time { opacity: 0.25; }
+  #app.is-paused #controls .ctrl-btn {
+    background: rgba(8,8,8,0.95); color: #fff;
+    border: 2px solid rgba(255,255,255,0.55);
+    font-size: 1.4rem; padding: 12px 34px; min-width: 150px; white-space: nowrap;
+  }
+  #app.is-paused #controls #btn-finish { border-color: var(--accent); }
+  /* Paused: RESET and FINISH sit in the middle of the screen, over the dimmed clock */
+  #app.is-paused #controls {
+    position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 5; gap: 16px;
+  }
   ::-webkit-scrollbar { width: 2px; }
   ::-webkit-scrollbar-thumb { background: var(--border); }
   /* Finish screen */
@@ -573,6 +591,15 @@
     -webkit-tap-highlight-color: transparent;
   }
   #finish-close:active { border-color: var(--accent); color: var(--accent); }
+  /* Phones held sideways: shrink the finish screen so RESET stays on screen (it was pushed below the edge). */
+  @media (max-height: 500px) {
+    #finish-overlay { overflow-y: auto; justify-content: safe center; }
+    #finish-content { gap: 6px; padding: 10px; }
+    #finish-check { width: 64px; height: 64px; }
+    #finish-time { font-size: clamp(2.5rem, 16vh, 4rem); }
+    #finish-quote { font-size: 1rem; line-height: 1.25; }
+    #finish-close { margin-top: 2px; padding: 10px 40px; }
+  }
   @keyframes fadeUp {
     0%   { opacity: 0; transform: translateY(20px); }
     100% { opacity: 1; transform: translateY(0); }
@@ -773,9 +800,9 @@
     <div id="controls">
       <button class="ctrl-btn" id="btn-reset" onclick="resetTimer()" style="display:none">↺ RESET</button>
       <button class="ctrl-btn" id="btn-start" onclick="toggleStartPause()">START</button>
+      <button class="ctrl-btn" id="btn-finish" onclick="finishWorkout('DONE')">■ FINISH</button>
     </div>
     <div id="focus-hint">TAP TO SHOW CONTROLS</div>
-    <button id="btn-finish" onclick="finishWorkout('DONE')">■ FINISH</button>
     <div id="countdown-overlay">
       <div id="countdown-num">3</div>
       <div id="countdown-label">GET READY</div>
@@ -907,7 +934,9 @@ const state = {
 //       navigator.audioSession is the CORRECT W3C API (Safari 16.4+).
 // ══════════════════════════════════════════════════════════════
 
-const _SIL_SRC = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=";
+// Half a second of real silence. The old clip had zero length, so looping it kept the browser
+// restarting it non-stop, which slowed the page and drained the battery.
+const _SIL_SRC = "data:audio/wav;base64,UklGRsQPAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YaAPAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
 let _silEl = null;
 let _sessionReady = false;
 
@@ -1111,6 +1140,7 @@ function startTimer(){
   // This is the most important call — it runs right before each WOD.
   _setupAudioSession();
   if(AudioCtx) AudioCtx.resume().catch(()=>{});
+  keepScreenOn();
   syncSettings();
   runCountdown(5,beginWorkout);
 }
@@ -1362,6 +1392,7 @@ function advanceLadder(){
   beepStart();
 }
 function finishWorkout(msg){
+  allowScreenOff();
   clearInterval(state.intervalId);
   state.running=false;state.paused=false;state.phase='done';
   // Flush any pending AMRAP tap that's still in its 300ms debounce window
@@ -1428,9 +1459,10 @@ function closeFinishScreen(){
   stopFireworks();
   resetTimer();
 }
-function pauseTimer(){ clearInterval(state.intervalId);state.running=false;state.paused=true;updateBtn(); }
-function resumeTimer(){ if(AudioCtx) AudioCtx.resume().catch(()=>{}); state.running=true;state.paused=false;startTicking();updateBtn(); }
+function pauseTimer(){ clearInterval(state.intervalId);state.running=false;state.paused=true;updateBtn();updateDisplay(); }
+function resumeTimer(){ if(AudioCtx) AudioCtx.resume().catch(()=>{}); state.running=true;state.paused=false;startTicking();updateBtn();updateDisplay(); }
 function stopTimer(){
+  allowScreenOff();
   clearInterval(state.intervalId);state.running=false;state.paused=false;state.phase='idle';
   exitFocusMode();
   updateBtn();updateDisplay();
@@ -1476,7 +1508,9 @@ function updateDisplay(){
     setTime(state.phaseTime===Infinity?state.elapsed:state.phaseTime);
   }
   // Phase label
-  if(state.phase==='idle')       phaseEl.textContent='READY';
+  document.getElementById('app').classList.toggle('is-paused', state.paused);
+  if(state.paused)               phaseEl.textContent='PAUSED';
+  else if(state.phase==='idle')  phaseEl.textContent='READY';
   else if(state.phase==='done')  phaseEl.textContent='';
   else if(state.phase==='rest')  phaseEl.textContent='REST';
   else if(m==='emom')            phaseEl.textContent='GO!';
@@ -1518,19 +1552,16 @@ function updateDisplay(){
 function updateBtn(){
   const btnStart = document.getElementById('btn-start');
   const btnFinish = document.getElementById('btn-finish');
-  // RESET is only offered while paused, so a stray tap can't wipe a running workout.
+  // RESET and FINISH only appear while paused: tap the clock to pause, then choose.
+  // Nothing at the screen edge to miss, and no stray tap can end a running workout.
   document.getElementById('btn-reset').style.display = state.paused ? '' : 'none';
-  if(state.running){
+  btnFinish.style.display = state.paused ? 'flex' : 'none';
+  if(state.running || state.paused){
     btnStart.style.display = 'none';
-    if(btnFinish) btnFinish.style.display = 'block';
-  } else if(state.paused){
-    btnStart.style.display = 'none';
-    if(btnFinish) btnFinish.style.display = 'block';
   } else {
     btnStart.style.display = '';
     btnStart.textContent = 'START';
     btnStart.classList.remove('paused');
-    if(btnFinish) btnFinish.style.display = 'none';
   }
   // Update focus hint
   const hint = document.getElementById('focus-hint');
@@ -1754,7 +1785,23 @@ initClickSounds();
 document.getElementById('sg-rounds').style.display = MODE_INFO[state.mode].hasRounds ? 'block' : 'none';
 document.getElementById('sg-resttime').classList.toggle('visible', MODE_INFO[state.mode].hasRest);
 document.getElementById('sg-ladder').style.display = state.mode === 'ladder' ? 'block' : 'none';
-let noSleepV;
+// Keep the screen on during a workout. Phones drop the lock when the app is hidden,
+// so it is asked for again when the timer comes back on screen.
+let _wakeLock = null;
+async function keepScreenOn(){
+  try {
+    if('wakeLock' in navigator && !_wakeLock){
+      _wakeLock = await navigator.wakeLock.request('screen');
+      _wakeLock.addEventListener('release', () => { _wakeLock = null; });
+    }
+  } catch(e){}
+}
+function allowScreenOff(){
+  if(_wakeLock){ _wakeLock.release().catch(()=>{}); _wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => {
+  if(document.visibilityState === 'visible' && (state.running || state.paused)) keepScreenOn();
+});
 let _audioUnlocked = false;
 function _unlockAudio(){
   if(_audioUnlocked) return;
@@ -1839,9 +1886,6 @@ window.addEventListener('orientationchange', () => {
 screen.orientation && screen.orientation.addEventListener('change', () => {
   if(state.running) pauseTimer();
 });
-document.getElementById('btn-start').addEventListener('touchstart',()=>{
-  if(!noSleepV){try{const v=document.createElement('video');v.setAttribute('loop','');v.setAttribute('playsinline','');v.setAttribute('muted','');v.style.display='none';document.body.appendChild(v);v.play().catch(()=>{});noSleepV=v;}catch(e){}}
-},{passive:true});
 </script>
 </body>
 </html>
