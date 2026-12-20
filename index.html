@@ -527,6 +527,12 @@
     justify-content: center;
   }
   #finish-overlay.show { display: flex; }
+  /* TEMPORARY diagnostics for the iPhone RESET problem: remove once fixed */
+  #finish-debug {
+    position: absolute; left: 0; right: 0; bottom: max(6px, env(safe-area-inset-bottom));
+    z-index: 2; text-align: center; pointer-events: none;
+    font: 11px/1.4 monospace; color: #9a9a9a;
+  }
   #fireworks-canvas {
     position: absolute; inset: 0;
     width: 100%; height: 100%;
@@ -857,6 +863,7 @@
     <div id="finish-quote"></div>
     <button id="finish-close" onclick="closeFinishScreen()">RESET</button>
   </div>
+  <div id="finish-debug"></div>
 </div>
 <!-- Full-screen picker modal -->
 <div id="picker-overlay">
@@ -1448,18 +1455,49 @@ function showFinishScreen(){
   document.getElementById('finish-quote').textContent = GOTHAM_QUOTES[Math.floor(Math.random()*GOTHAM_QUOTES.length)];
   document.getElementById('finish-overlay').classList.add('show');
   document.body.classList.add('finish-open');
+  _fd.shownAt = Date.now(); _fd.touches = 0; _fd.last = '-'; _fd.step = '-'; _fd.error = '-'; _fdShow();
   exitFocusMode();
   startFireworks();
 }
+// TEMPORARY diagnostics: what happens to taps on the fireworks screen
+const _fd = { touches: 0, last: '-', resetCalls: 0, step: '-', error: '-', shownAt: 0 };
+function _fdShow(){
+  const el = document.getElementById('finish-debug');
+  if(el) el.textContent = `taps ${_fd.touches} · last ${_fd.last} · reset ran ${_fd.resetCalls}x · step ${_fd.step} · err ${_fd.error}`;
+}
+['touchstart','touchend','pointerdown','pointerup','click'].forEach(type => {
+  document.addEventListener(type, e => {
+    if(!document.getElementById('finish-overlay').classList.contains('show')) return;
+    if(type === 'touchstart' || type === 'pointerdown') _fd.touches++;
+    _fd.last = type + '@' + (e.target.id || e.target.tagName || '?');
+    _fdShow();
+  }, true);
+});
+// Fallback: once the screen has been up 1.5 s, a tap anywhere on it closes it.
+document.getElementById('finish-overlay').addEventListener('pointerup', () => {
+  if(Date.now() - _fd.shownAt > 1500) closeFinishScreen();
+});
+
 function closeFinishScreen(){
-  if(!document.getElementById('finish-overlay').classList.contains('show')) return; // already closed by the finger-lift
-  // Re-assert session on RESET tap (user gesture) before next WOD starts.
-  _setupAudioSession();
-  if(AudioCtx) AudioCtx.resume().catch(()=>{});
-  document.getElementById('finish-overlay').classList.remove('show');
-  document.body.classList.remove('finish-open');
-  stopFireworks();
-  resetTimer();
+  _fd.resetCalls++; _fd.step = 'start'; _fdShow();
+  try {
+    if(!document.getElementById('finish-overlay').classList.contains('show')) { _fd.step = 'already closed'; _fdShow(); return; }
+    // Re-assert session on RESET tap (user gesture) before next WOD starts.
+    _fd.step = 'audio'; _setupAudioSession();
+    if(AudioCtx) AudioCtx.resume().catch(()=>{});
+    _fd.step = 'hide';
+    document.getElementById('finish-overlay').classList.remove('show');
+    document.body.classList.remove('finish-open');
+    _fd.step = 'fireworks'; stopFireworks();
+    _fd.step = 'reset'; resetTimer();
+    _fd.step = 'done';
+  } catch(err) {
+    _fd.error = (err && err.message) || String(err);
+    // Whatever failed, still get the user out of the fireworks screen.
+    document.getElementById('finish-overlay').classList.remove('show');
+    document.body.classList.remove('finish-open');
+  }
+  _fdShow();
 }
 function pauseTimer(){ clearInterval(state.intervalId);state.running=false;state.paused=true;updateBtn();updateDisplay(); }
 function resumeTimer(){ if(AudioCtx) AudioCtx.resume().catch(()=>{}); state.running=true;state.paused=false;startTicking();updateBtn();updateDisplay(); }
