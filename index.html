@@ -334,15 +334,6 @@
   }
   #btn-start:active { background: #ff5000; }
   #btn-start.paused { background: var(--green); color: #000; box-shadow: 0 4px 22px rgba(0,255,135,0.3); }
-  #btn-stop {
-    background: transparent;
-    color: #777;
-    font-size: 1.1rem;
-    padding: 10px 20px;
-    border-radius: 50px;
-    border: 1.5px solid #333;
-  }
-  #btn-stop:active { border-color: var(--danger); color: var(--danger); }
   #btn-reset {
     background: transparent;
     color: #666;
@@ -442,7 +433,6 @@
   #app.focus #phase-display { font-size: 1rem; }
   #app.focus #controls      { gap: 16px; }
   #app.focus #btn-start     { font-size: 2rem; padding: 14px 46px; }
-  #app.focus #btn-stop,
   #app.focus #btn-reset     { font-size: 1.5rem; padding: 13px 28px; }
   #app.focus #progress-wrap  { height: 40px; }
   #app.focus #progress-track { height: 26px; }
@@ -718,7 +708,7 @@
       font-size: 1.05rem; padding: 8px 22px; min-width: 95px;
       box-shadow: 0 4px 28px rgba(255,60,0,0.6), 0 0 40px rgba(255,60,0,0.25);
     }
-    #btn-stop, #btn-reset { font-size: 0.9rem; padding: 7px 14px; }
+    #btn-reset { font-size: 0.9rem; padding: 7px 14px; }
     /* Left panel — bigger tap targets */
     .panel-label { padding: 6px 10px 5px; font-size: 0.5rem; }
     .mode-btn { padding: 10px 10px; font-size: 0.95rem; min-height: 40px; }
@@ -736,7 +726,6 @@
       font-size: 1.4rem; padding: 10px 32px;
       box-shadow: 0 4px 32px rgba(255,60,0,0.7), 0 0 50px rgba(255,60,0,0.3);
     }
-    #app.focus #btn-stop,
     #app.focus #btn-reset { font-size: 1.1rem; padding: 9px 18px; }
     #app.focus #progress-wrap { height: 32px; }
     #app.focus #progress-track { height: 20px; }
@@ -784,7 +773,6 @@
     <div id="controls">
       <button class="ctrl-btn" id="btn-reset" onclick="resetTimer()" style="display:none">↺ RESET</button>
       <button class="ctrl-btn" id="btn-start" onclick="toggleStartPause()">START</button>
-      <button class="ctrl-btn" id="btn-stop" onclick="stopTimer()" style="display:none">■ STOP</button>
     </div>
     <div id="focus-hint">TAP TO SHOW CONTROLS</div>
     <button id="btn-finish" onclick="finishWorkout('DONE')">■ FINISH</button>
@@ -1018,7 +1006,6 @@ function beepCountdownTick(pitch=880){
 function beepStart(){ beep(660,0.15,'sine',0.6); setTimeout(()=>beep(880,0.2,'sine',0.7),160); }
 function beepEnd(){   beep(330,0.3,'sawtooth',0.5); setTimeout(()=>beep(220,0.4,'sawtooth',0.6),300); }
 function beepAlert(){ beep(440,0.08,'sine',0.5); setTimeout(()=>beep(440,0.08,'sine',0.5),120); }
-function beepCD(n){   n>0?beep(660,0.1,'sine',0.5):(beep(880,0.15,'sine',0.6),setTimeout(()=>beep(1100,0.2,'sine',0.7),160)); }
 // ── Button click sounds ────────────────────────────────
 function clickSound(heavy=false){
   try {
@@ -1055,7 +1042,7 @@ function clickSound(heavy=false){
 // Attach click sounds to all buttons
 function initClickSounds(){
   // Heavy click for main action buttons
-  ['btn-start','btn-stop','btn-reset','picker-confirm','picker-cancel'].forEach(id => {
+  ['btn-start','btn-reset','picker-confirm','picker-cancel'].forEach(id => {
     const el = document.getElementById(id);
     if(el) el.addEventListener('pointerdown', () => clickSound(true));
   });
@@ -1099,29 +1086,14 @@ function applyDefaults(m){
   else if(m==='interval') {wm.value=0;ws.value=30;rm.value=0;rs.value=15;rd.value=8;}
   else if(m==='ladder')   {wm.value=0;ws.value=45;rm.value=0;rs.value=15;rd.value=10;}
   else if(m==='stopwatch'){wm.value=0;ws.value=0;}
-  else if(m==='death_by') {wm.value=1;ws.value=0;rd.value=20;}
 }
 function syncSettings(){
   state.workTime=parseInt(document.getElementById('work-min').value||0)*60+parseInt(document.getElementById('work-sec').value||0);
   state.restTime=parseInt(document.getElementById('rest-min').value||0)*60+parseInt(document.getElementById('rest-sec').value||0);
   state.rounds=parseInt(document.getElementById('rounds-input').value||1);
-  if(state.workTime<1&&state.mode!=='stopwatch'&&state.mode!=='fortime'&&state.mode!=='interval'&&state.mode!=='emom') state.workTime=60;
+  if(state.workTime<1&&state.mode!=='stopwatch'&&state.mode!=='fortime') state.workTime=60;
   updateDisplay();
 }
-function adjustTime(type,delta){
-  const mId=type==='work'?'work-min':'rest-min', sId=type==='work'?'work-sec':'rest-sec';
-  let total=parseInt(document.getElementById(mId).value||0)*60+parseInt(document.getElementById(sId).value||0);
-  // Snap to nearest 5s boundary before adding delta
-  if(Math.abs(delta)===5) total=Math.round(total/5)*5;
-  total=Math.max(0,total+delta);
-  const mins=Math.floor(total/60);
-  const secs=total%60;
-  document.getElementById(mId).value=mins;
-  // Snap seconds to multiple of 5 (cap at 55 so it wraps cleanly)
-  document.getElementById(sId).value=Math.min(55,Math.round(secs/5)*5);
-  syncSettings();
-}
-function adjustNum(d){ const el=document.getElementById('rounds-input'); el.value=Math.max(1,Math.min(99,parseInt(el.value)+d)); syncSettings(); }
 function setPill(el,type,val){
   el.parentElement.querySelectorAll('.submode-pill').forEach(p=>p.classList.remove('active'));
   el.classList.add('active');
@@ -1146,16 +1118,17 @@ function runCountdown(n,cb){
   const ov=document.getElementById('countdown-overlay'),numEl=document.getElementById('countdown-num');
   ov.classList.add('show');
   numEl.textContent=n;
-  beepCountdownTick();
+  beepGetReadyTick();
   let cnt=n;
-  const id=setInterval(()=>{
+  const id=state.countdownId=setInterval(()=>{
     cnt--;
     if(cnt<=0){
       numEl.textContent='GO!';
       numEl.style.color='var(--green)';
       beepCountdownGo();
       clearInterval(id);
-      setTimeout(()=>{
+      state.countdownId=setTimeout(()=>{
+        state.countdownId=null;
         ov.classList.remove('show');
         numEl.style.color='var(--accent)';
         cb();
@@ -1173,11 +1146,11 @@ function runCountdown(n,cb){
         numEl.style.color='var(--accent)';
         ov.classList.remove('flash');
       },150);
-      beepCountdownTick();
+      beepGetReadyTick();
     }
   },1000);
 }
-function beepCountdownTick(){
+function beepGetReadyTick(){
   // Sharp descending click — like a metronome
   beep(880,0.06,'sine',0.5);
   setTimeout(()=>beep(660,0.04,'sine',0.3),60);
@@ -1197,7 +1170,25 @@ function beginWorkout(){
   setupMode();updateBtn();enterFocusMode();
   // Build random coach cue times now that totalDuration is set
   state.coachTriggers = (state.totalDuration > 0 && state.totalDuration !== Infinity) ? buildCoachTriggers(state.totalDuration) : [];
-  tick(); state.intervalId=setInterval(tick,1000);
+  updateDisplay(); startTicking();
+}
+// Ticks are checked against the real clock, so seconds lost while the phone was locked or the
+// browser was in the background are caught up instead of silently making the workout longer.
+// shortcut: catch-up stops at the end of the current phase; later phases restart from there.
+function startTicking(){
+  clearInterval(state.intervalId);
+  state.nextTickAt=Date.now()+1000;
+  state.intervalId=setInterval(tick,250);
+}
+function tick(){
+  const missed=Math.floor((Date.now()-state.nextTickAt)/1000);
+  state.catchingUp=missed>0; // no burst of beeps/clips for seconds that already passed
+  while(state.running && Date.now()>=state.nextTickAt){
+    if(state.nextTickAt+1000>Date.now()) state.catchingUp=false; // last pending second: play its sounds
+    state.nextTickAt+=1000;
+    step();
+  }
+  state.catchingUp=false;
 }
 function setupMode(){
   const m=state.mode;
@@ -1214,7 +1205,6 @@ function setupMode(){
   else if(m==='emom'){state.phase='work';state.phaseTime=state.workTime;state.totalDuration=state.workTime;state.totalRounds=state.rounds;}
   else if(m==='tabata'||m==='interval'){state.phase='work';state.phaseTime=state.workTime;state.totalDuration=state.workTime;state.totalRounds=state.rounds;}
   else if(m==='ladder'){buildLadder();state.phase='work';state.phaseTime=state.workTime;state.totalDuration=state.workTime;state.totalRounds=state.ladderReps.length;state.ladderIdx=0;}
-  else if(m==='death_by'){state.phase='work';state.phaseTime=state.workTime;state.totalDuration=state.workTime;state.totalRounds=state.rounds;}
 }
 function buildLadder(){
   const n=state.rounds;
@@ -1246,6 +1236,7 @@ function buildCoachTriggers(duration){
     .filter(t => t > 5 && t < usable);
 }
 function checkCoachAudio(){
+  if(state.catchingUp) return;
   if(!state.running || state.phase!=='work' || state.phaseTime===Infinity) return;
   const phaseElapsed = state.totalDuration - state.phaseTime;
   // Coach motivational clips
@@ -1262,7 +1253,7 @@ function checkCoachAudio(){
     }
   }
 }
-function tick(){
+function step(){
   if(!state.running)return;
   state.elapsed++;
   if(state.phase==='work') state.workSecsCompleted++;
@@ -1275,12 +1266,13 @@ function tick(){
     state.running=false;
     state.phaseTime=0;
     updateDisplay(); // show 00:00
-    setTimeout(handlePhaseEnd, 300);
+    state.phaseEndId=setTimeout(handlePhaseEnd, 300);
     return;
   }
   updateDisplay();
 }
 function checkAlerts(){
+  if(state.catchingUp) return;
   const t=state.phaseTime;
   // Play crowd cheer 7 seconds before end (not in Tabata — intervals too short)
   if(t===7 && !state.crowdCheerPlayed && state.phase==='work' && state.totalDuration > 15 && state.mode !== 'tabata'){
@@ -1300,6 +1292,8 @@ function flashTimer(){
   setTimeout(()=>el.style.opacity='1', 180);
 }
 function handlePhaseEnd(){
+  state.phaseEndId=null;
+  if(state.phase==='done'||state.phase==='idle') return;
   const m=state.mode;
   beepEnd();
   if(m==='amrap'){finishWorkout("TIME'S UP");return;}
@@ -1313,7 +1307,7 @@ function handlePhaseEnd(){
     state.coachTriggers=buildCoachTriggers(state.workTime);
     state.running=true;
     getACtx().resume().catch(()=>{});
-    state.intervalId=setInterval(tick,1000);
+    startTicking();
     if(state.currentRound===state.rounds) setTimeout(()=>playAudio(FINAL_ROUND_CLIP,1.0), 600);
     beepStart();updateDisplay();return;
   }
@@ -1322,7 +1316,7 @@ function handlePhaseEnd(){
       state.phase='rest';state.phaseTime=state.restTime;state.totalDuration=state.restTime;
       state.alerted={last3:false};
       state.running=true;
-      state.intervalId=setInterval(tick,1000);
+      startTicking();
       beepAlert();
     }else{advanceRound();}
     updateDisplay();return;
@@ -1332,7 +1326,7 @@ function handlePhaseEnd(){
       state.phase='rest';state.phaseTime=state.restTime;state.totalDuration=state.restTime;
       state.alerted={last3:false};
       state.running=true;
-      state.intervalId=setInterval(tick,1000);
+      startTicking();
       beepAlert();
     }else{advanceLadder();}
     updateDisplay();return;
@@ -1348,7 +1342,7 @@ function advanceRound(){
   state.coachTriggers=buildCoachTriggers(state.workTime);
   state.running=true;
   getACtx().resume().catch(()=>{});
-  state.intervalId=setInterval(tick,1000);
+  startTicking();
   if(state.currentRound===state.rounds) setTimeout(()=>playAudio(FINAL_ROUND_CLIP,1.0), 600);
   beepStart();
 }
@@ -1363,7 +1357,7 @@ function advanceLadder(){
   state.coachTriggers=buildCoachTriggers(state.workTime);
   state.running=true;
   getACtx().resume().catch(()=>{});
-  state.intervalId=setInterval(tick,1000);
+  startTicking();
   if(state.ladderIdx===state.ladderReps.length-1) setTimeout(()=>playAudio(FINAL_ROUND_CLIP,1.0), 600);
   beepStart();
 }
@@ -1435,14 +1429,20 @@ function closeFinishScreen(){
   resetTimer();
 }
 function pauseTimer(){ clearInterval(state.intervalId);state.running=false;state.paused=true;updateBtn(); }
-function resumeTimer(){ if(AudioCtx) AudioCtx.resume().catch(()=>{}); clearInterval(state.intervalId);state.running=true;state.paused=false;state.intervalId=setInterval(tick,1000);updateBtn(); }
+function resumeTimer(){ if(AudioCtx) AudioCtx.resume().catch(()=>{}); state.running=true;state.paused=false;startTicking();updateBtn(); }
 function stopTimer(){
   clearInterval(state.intervalId);state.running=false;state.paused=false;state.phase='idle';
   exitFocusMode();
   updateBtn();updateDisplay();
 }
 function resetTimer(){
+  // Cancel anything still scheduled from the old workout.
+  clearInterval(state.countdownId); clearTimeout(state.countdownId); state.countdownId=null;
+  clearTimeout(state.phaseEndId); state.phaseEndId=null;
+  clearTimeout(_amrapTapTimer); _amrapTapTimer=null;
+  document.getElementById('countdown-overlay').classList.remove('show');
   stopTimer();state.elapsed=0;state.currentRound=1;state.phase='idle';
+  state.totalDuration=0;state.phaseTime=0;state.roundsCompleted=0;state.workSecsCompleted=0;
   state.alerted={last3:false};
   state.lastRoundPlayed=false;
   document.getElementById('main-time').className='';
@@ -1480,7 +1480,6 @@ function updateDisplay(){
   else if(state.phase==='done')  phaseEl.textContent='';
   else if(state.phase==='rest')  phaseEl.textContent='REST';
   else if(m==='emom')            phaseEl.textContent='GO!';
-  else if(m==='death_by')        phaseEl.textContent=`DO ${state.currentRound} REPS`;
   else                           phaseEl.textContent='WORK';
   // Color
   if(state.phase==='rest'){
@@ -1519,6 +1518,8 @@ function updateDisplay(){
 function updateBtn(){
   const btnStart = document.getElementById('btn-start');
   const btnFinish = document.getElementById('btn-finish');
+  // RESET is only offered while paused, so a stray tap can't wipe a running workout.
+  document.getElementById('btn-reset').style.display = state.paused ? '' : 'none';
   if(state.running){
     btnStart.style.display = 'none';
     if(btnFinish) btnFinish.style.display = 'block';
